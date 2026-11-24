@@ -34,8 +34,8 @@ def os_script_version():
 
 # Global variable ################################################################
 
-# Error code after function call `run_command` or `run`.
-# This variable is used after invoking `run_command` or `run`.
+# Error code after function call `run` or `run_commands`.
+# This variable is used after invoking `run` or `run_commands`.
 returncode = None
 
 
@@ -2045,7 +2045,7 @@ def _prepare_command(command: str | list | tuple) -> tuple[str | list[str], bool
     raise TypeError('Command must be a string, list, or tuple.')
 
 
-def run_command(command: str | list | tuple,
+def run(command: str | list | tuple,
                 capture_output=False,
                 stdin_text: str | bytes = None,
                 stdin=None,
@@ -2091,29 +2091,29 @@ def run_command(command: str | list | tuple,
     Examples:
         ```
         # Example 1: Capturing output of a command
-        output = run_command('cat test.txt', capture_output=True)
+        output = run('cat test.txt', capture_output=True)
         if output.stdout:
             print(output.stdout.read())
 
         # Example 2: Using the function with background and unique process constraints
-        process = run_command('long_running_task --option', background=True, ensure_unique=True)
+        process = run('long_running_task --option', background=True, ensure_unique=True)
         if isinstance(process, RunFailProcessPresent):
             print("Process is already running.")
 
         # Example 3: Pipe example (string version)
-        output = run_command('cat test.txt', capture_output=True, raise_exception=True)
-        grep_output = run_command('grep test_line', capture_output=True, stdin_text=output.stdout.getvalue(),
+        output = run('cat test.txt', capture_output=True, raise_exception=True)
+        grep_output = run('grep test_line', capture_output=True, stdin_text=output.stdout.getvalue(),
             raise_exception=True)
         out_str = grep_output.stdout.read()
         print(out_str)
 
         # Example 4: Pipe example (stdin version)
-        output_process = run_command('cat test.txt', capture_output=True, background=True)
-        grep_process = run_command('grep test_line', stdin=output_process.stdout)
+        output_process = run('cat test.txt', capture_output=True, background=True)
+        grep_process = run('grep test_line', stdin=output_process.stdout)
         print(grep_process.stdout.read())
 
         # Example 5: Arguments are passed directly, without shell quoting
-        output = run_command(['printf', '%s', 123, False, '$HOME'], capture_output=True)
+        output = run(['printf', '%s', 123, False, '$HOME'], capture_output=True)
         print(output.stdout.read())
         ```
 
@@ -2205,7 +2205,7 @@ def run_command(command: str | list | tuple,
     return process
 
 
-def run(command_string: str, background=False, capture_output=False, ensure_unique=False, hidden_console=False):
+def run_commands(command_string: str, background=False, capture_output=False, ensure_unique=False, hidden_console=False):
     """
     Executes multiple shell commands provided in a single string, separated by newlines.
 
@@ -2219,15 +2219,15 @@ def run(command_string: str, background=False, capture_output=False, ensure_uniq
         hidden_console: On Windows, run process detached from parent console with no window created. Defaults to False.
 
     Returns:
-        If command is one - result of the `run_command` calls.
-        If command is multiline - list of results of the `run_command` calls.
+        If command is one - result of the `run` calls.
+        If command is multiline - list of results of the `run` calls.
     """
     # TODO: add `stop_on_error=False`
     # TODO: add `print_stdout=False`
     commands = command_string.strip().split('\n')
     results = []
     for command in commands:
-        result = run_command(command, background=background, capture_output=capture_output, ensure_unique=ensure_unique, hidden_console=hidden_console)
+        result = run(command, background=background, capture_output=capture_output, ensure_unique=ensure_unique, hidden_console=hidden_console)
         results.append(result)
     if len(results) == 1:
         results = results[0]

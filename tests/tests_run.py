@@ -7,14 +7,14 @@ from os_script import *
 
 
 class TestRunCommand(unittest.TestCase):
-    """`run_command(...)`"""
+    """`run(...)`"""
 
     def test_string_pipe(self):
         command = (
             f'{sys.executable} -c "print(\'b\'); print(\'a\')" | '
             f'{sys.executable} -c "import sys; print(\'\'.join(sorted(sys.stdin.read().splitlines())))"'
         )
-        result = run_command(command, capture_output=True, raise_exception=True)
+        result = run(command, capture_output=True, raise_exception=True)
         self.assertIsInstance(result, RunOk)
         self.assertEqual(result.returncode, 0)
         self.assertEqual(result.stdout.read(), 'ab\n')
@@ -22,7 +22,7 @@ class TestRunCommand(unittest.TestCase):
     def test_path_argument_with_spaces(self):
         path = Path('/tmp/dir with spaces')
         code = 'import sys; print(sys.argv[1])'
-        result = run_command(
+        result = run(
             [sys.executable, '-c', code, path],
             capture_output=True,
             raise_exception=True,
@@ -34,7 +34,7 @@ class TestRunCommand(unittest.TestCase):
     def test_literal_shell_metacharacters(self):
         code = 'import sys; print("\\n".join(sys.argv[1:]))'
         arguments = ['$HOME', '*', ';']
-        result = run_command(
+        result = run(
             [sys.executable, '-c', code, *arguments],
             capture_output=True,
             raise_exception=True,
@@ -44,7 +44,7 @@ class TestRunCommand(unittest.TestCase):
 
     def test_int_float_bool_arguments(self):
         code = 'import sys; print("\\n".join(sys.argv[1:]))'
-        result = run_command(
+        result = run(
             [sys.executable, '-c', code, 123, 1.5, False, True, '$HOME'],
             capture_output=True,
             raise_exception=True,
@@ -55,13 +55,13 @@ class TestRunCommand(unittest.TestCase):
 
     def test_empty_argument_list(self):
         with self.assertRaises(ValueError):
-            run_command([])
+            run([])
         with self.assertRaises(ValueError):
-            run_command(())
+            run(())
 
     def test_ensure_unique_uses_program_name(self):
         with patch('os_script.os_script.proc_present', return_value=True) as present:
-            result = run_command(['/usr/bin/sleep', '10'], ensure_unique=True)
+            result = run(['/usr/bin/sleep', '10'], ensure_unique=True)
         present.assert_called_once_with('sleep')
         self.assertIsInstance(result, RunFailProcessPresent)
         self.assertEqual(result.args, ['/usr/bin/sleep', '10'])

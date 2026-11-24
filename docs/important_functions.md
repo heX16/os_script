@@ -2,8 +2,8 @@
 
 ## Command execution
 
-- `run_command`
 - `run`
+- `run_commands`
 - `get_error_code`
 - `get_last_run_error`
 

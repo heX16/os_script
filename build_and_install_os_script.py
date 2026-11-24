@@ -48,7 +48,7 @@ from os_script import *
 
 def run_checked(command: str) -> None:
     """A failed build or upload must stop the release."""
-    result = run_command(command)
+    result = run(command)
     if result.returncode != 0:
         print(f'Command failed ({result.returncode}): {command}')
         exit(result.returncode)
