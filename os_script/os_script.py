@@ -2019,7 +2019,33 @@ class RunFailProcessPresent(subprocess.CompletedProcess):
         super().__init__(args, -1)
 
 
-def run_command(command: str,
+def _prepare_command(command: str | list | tuple) -> tuple[str | list[str], bool]:
+    """
+    Return the value for Popen and whether to run it through a shell.
+
+    A string is a shell command. A list or tuple is a program and its arguments.
+    str and path-like items are converted with os.fspath. int, float, and bool
+    are converted with str.
+    """
+    if isinstance(command, str):
+        return command, True
+    if isinstance(command, (list, tuple)):
+        if len(command) == 0:
+            raise ValueError('Command argument list is empty.')
+        arguments = []
+        for item in command:
+            if isinstance(item, (bool, int, float)):
+                arguments.append(str(item))
+                continue
+            path = os.fspath(item)
+            if not isinstance(path, str):
+                raise TypeError('Command arguments must be str, path-like, int, float, or bool.')
+            arguments.append(path)
+        return arguments, False
+    raise TypeError('Command must be a string, list, or tuple.')
+
+
+def run_command(command: str | list | tuple,
                 capture_output=False,
                 stdin_text: str | bytes = None,
                 stdin=None,
@@ -2031,8 +2057,13 @@ def run_command(command: str,
     Executes a command with various options such as running in the background, capturing output, ensuring uniqueness,
     and handling custom stdin input.
 
+    A string is a shell command: the shell interprets `*`, `$HOME`, `|`, and `>`.
+    A list or tuple is a program and its arguments, passed to the process directly.
+    Path objects in that list are converted with `os.fspath`.
+    `int`, `float`, and `bool` are converted with `str` (`False` becomes `'False'`).
+
     Args:
-        command: The shell command to execute.
+        command: A shell command string, or a list or tuple of the program and its arguments.
         capture_output: Whether to capture the command's stdout and stderr. Defaults to False.
             If set to True, stdout and stderr are captured and can be accessed via the process object or RunOk instance.
         stdin_text: Text or bytes to send to the stdin of the subprocess.
@@ -2080,6 +2111,10 @@ def run_command(command: str,
         output_process = run_command('cat test.txt', capture_output=True, background=True)
         grep_process = run_command('grep test_line', stdin=output_process.stdout)
         print(grep_process.stdout.read())
+
+        # Example 5: Arguments are passed directly, without shell quoting
+        output = run_command(['printf', '%s', 123, False, '$HOME'], capture_output=True)
+        print(output.stdout.read())
         ```
 
     Note:
@@ -2101,12 +2136,15 @@ def run_command(command: str,
     if isinstance(stdin, io.StringIO):
         raise ValueError('Invalid `stdin`. Use `background=True`')
 
+    prepared, use_shell = _prepare_command(command)
+
     returncode = None
     if ensure_unique:
         # TODO: [BUG] get_filename(command) - need add the trim of the param part
-        proc_name = str(get_filename(command))
+        proc_source = prepared[0] if isinstance(prepared, list) else prepared
+        proc_name = str(get_filename(proc_source))
         if proc_present(proc_name):
-            return RunFailProcessPresent(command)
+            return RunFailProcessPresent(prepared)
 
     stdin_setting = None
     if stdin is not None:
@@ -2130,14 +2168,14 @@ def run_command(command: str,
 
     try:
         process = subprocess.Popen(
-            command, shell=True,
+            prepared, shell=use_shell,
             stdin=stdin_setting, stdout=stdout_setting, stderr=stderr_setting,
             text=True, universal_newlines=True, creationflags=creationflags)
     except (OSError, ValueError, subprocess.TimeoutExpired, subprocess.SubprocessError) as e:
         if raise_exception:
             raise e
         else:
-            return RunFail(command, e)
+            return RunFail(prepared, e)
 
     if stdin_text is not None:
         if isinstance(stdin_text, bytes):
@@ -2162,7 +2200,7 @@ def run_command(command: str,
             process.wait()
         returncode = process.returncode
         # replace `process` object
-        process = RunOk(command, process.returncode, stdout_io, stderr_io)
+        process = RunOk(prepared, process.returncode, stdout_io, stderr_io)
 
     return process
 
@@ -2170,6 +2208,8 @@ def run_command(command: str,
 def run(command_string: str, background=False, capture_output=False, ensure_unique=False, hidden_console=False):
     """
     Executes multiple shell commands provided in a single string, separated by newlines.
+
+    This accepts a shell string only. It does not run a program argument list.
 
     Args:
         command_string: A string containing multiple commands separated by newlines.
