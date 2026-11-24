@@ -15,6 +15,11 @@ parser.add_argument(
     action='store_true',
     help='Upload the built distributions for this version to PyPI',
 )
+parser.add_argument(
+    '--break-system-packages',
+    action='store_true',
+    help='Pass --break-system-packages to pip install (PEP 668)',
+)
 args = parser.parse_args()
 
 
@@ -72,7 +77,10 @@ else:
 
 # Build with the interpreter that runs this script. `pip` and `python` on PATH may be a different installation.
 py = sys.executable
-run_checked([py, '-m', 'pip', 'install', 'build'])
+pip_install = [py, '-m', 'pip', 'install']
+if args.break_system_packages:
+    pip_install.append('--break-system-packages')
+run_checked([*pip_install, 'build'])
 run_checked([py, '-m', 'build'])
 
 # This version only. A bare prefix such as `0.5.8*` would also match `0.5.80`.
@@ -90,7 +98,7 @@ wheel_files = [path for path in artifacts if path.suffix == '.whl']
 if wheel_files:
     wheel_file = wheel_files[0]
     print(f'Installing version: {wheel_file}')
-    run_checked([py, '-m', 'pip', 'install', str(wheel_file), '--force-reinstall'])
+    run_checked([*pip_install, str(wheel_file), '--force-reinstall'])
 else:
     print(f'Wheel file matching os_script-{version}-*.whl not found in {dist_dir}')
     exit(1)
@@ -101,5 +109,5 @@ if args.public:
         print(f'No distribution files for version {version} in {dist_dir}')
         exit(1)
     print('Uploading to PyPI:', ', '.join(str(path) for path in artifacts))
-    run_checked([py, '-m', 'pip', 'install', 'twine'])
+    run_checked([*pip_install, 'twine'])
     run_checked([py, '-m', 'twine', 'upload', *[str(path) for path in artifacts]])

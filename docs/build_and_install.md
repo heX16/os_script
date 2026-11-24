@@ -25,6 +25,13 @@ Run from the repository root:
 python build_and_install.py
 ```
 
+On a Debian or Ubuntu Python marked externally managed (PEP 668), pip refuses `pip install` until you pass `--break-system-packages`. Both release scripts forward that flag to every `pip install` they run (`build`, the wheel, and `twine` with `--public`):
+
+```bash
+python build_and_install.py --break-system-packages
+python build_and_install_os_script.py --break-system-packages
+```
+
 The script:
 
 1. Reads the version from `os_script_version()` in `os_script/os_script.py`.
