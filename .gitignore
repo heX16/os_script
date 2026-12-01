@@ -119,6 +119,10 @@ celerybeat.pid
 # SageMath parsed files
 *.sage.py
 
+# PyPI credentials (keep tokens in $HOME/.pypirc, never in the repo)
+.pypirc
+*.pypirc
+
 # Environments
 .env
 .venv
