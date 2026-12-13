@@ -29,7 +29,7 @@ except ImportError:
 # Base ################################################################
 
 def os_script_version():
-    return '0.6.0'
+    return '0.7.0'
 
 
 # Global variable ################################################################
@@ -42,12 +42,21 @@ returncode = None
 # OS ################################################################
 
 
-def get_current_script_name() -> Path:
+def get_main_script_name() -> Path:
     """
-    Get the name of the current script file with extension.
+    Get the name of the main script file with extension.
+    IMPORTANT: The result is a file name, not a full file path.
     """
-    # Note: Using `sys.argv[0]` instead of `__file__`
-    #   for better compatibility with command-line execution
+    # Note: 
+    # Using `sys.argv[0]` instead of `__file__`.
+    # This function lives in the library, so `__file__` is `os_script.py`.
+    # `sys.argv[0]` is the program that started the process. `basename()` keeps
+    # the file name and its extension.
+    #
+    # The result is a name, not a location. `argv[0]` may be a bare name when
+    # the script was found via PATH, or "-c" / "" for `python -c` and some
+    # embedded launches. Code that needs the directory of its own source
+    # file should use `Path(__file__).resolve().parent` in that file.
     return Path(os.path.basename(sys.argv[0]))
 
 
@@ -158,8 +167,8 @@ def _get_linux_kernel_version() -> str:
     """Retrieve the Linux kernel version using a shell command."""
     if not is_linux():
         raise RuntimeError("Not running on Linux.")
-    r = run('uname -r', capture_output=True)
-    return r.stdout.strip()
+    r = run('uname -r', print_stdout=False, return_stdout=True)
+    return r.stdout.read().strip()
 
 
 def _get_linux_distributive_name() -> str:
@@ -167,8 +176,8 @@ def _get_linux_distributive_name() -> str:
     if not is_linux():
         raise RuntimeError("Not running on Linux.")
     # This command attempts to read the distribution name from various standard files
-    r = run("cat /etc/*release | grep PRETTY_NAME | cut -d '=' -f2", capture_output=True)
-    distrib_name = r.stdout.strip().strip('"')
+    r = run("cat /etc/*release | grep PRETTY_NAME | cut -d '=' -f2", print_stdout=False, return_stdout=True)
+    distrib_name = r.stdout.read().strip().strip('"')
     return distrib_name if distrib_name else "Linux Distribution Name Unknown"
 
 
@@ -1977,6 +1986,19 @@ def file_list_sort_by_ext(file_list: List[Union[Path, str]], reverse=False) -> L
 
 
 # Run ################################################################
+
+def which(cmd: str, **kwargs) -> Path | None:
+    """
+    Return the executable this process would run for `cmd`.
+
+    `mode` and `path` are the same as in shutil.which. Any other keyword
+    is passed through, including parameters added in newer Python versions.
+    """
+    found = shutil.which(cmd, **kwargs)
+    if found is None:
+        return None
+    return Path(found)
+
 
 def get_last_run_error() -> int | None:
     """

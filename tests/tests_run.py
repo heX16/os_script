@@ -1,4 +1,6 @@
+import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -65,3 +67,27 @@ class TestRunCommand(unittest.TestCase):
         present.assert_called_once_with('sleep')
         self.assertIsInstance(result, RunFailProcessPresent)
         self.assertEqual(result.args, ['/usr/bin/sleep', '10'])
+
+
+class TestWhich(unittest.TestCase):
+    """`which(...)`"""
+
+    def test_absolute_executable(self):
+        self.assertEqual(which(sys.executable), Path(sys.executable))
+
+    def test_missing_command(self):
+        self.assertIsNone(which('os_script_no_such_command_xyz'))
+
+    def test_custom_path_and_mode(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = Path(directory) / 'hello-cmd'
+            executable.write_text('#!/bin/sh\n')
+            executable.chmod(0o644)
+            self.assertIsNone(which('hello-cmd', path=directory))
+            self.assertEqual(which('hello-cmd', path=directory, mode=os.F_OK), executable)
+            executable.chmod(0o755)
+            self.assertEqual(which('hello-cmd', path=directory), executable)
+
+    def test_unknown_keyword_is_passed_through(self):
+        with self.assertRaises(TypeError):
+            which(sys.executable, not_a_shutil_parameter=True)

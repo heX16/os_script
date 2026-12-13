@@ -2,6 +2,7 @@
 
 ## Command execution
 
+- `which`
 - `run`
 - `run_commands`
 - `get_error_code`
