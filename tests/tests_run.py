@@ -1,4 +1,5 @@
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -16,7 +17,7 @@ class TestRunCommand(unittest.TestCase):
             f'{sys.executable} -c "print(\'b\'); print(\'a\')" | '
             f'{sys.executable} -c "import sys; print(\'\'.join(sorted(sys.stdin.read().splitlines())))"'
         )
-        result = run(command, capture_output=True, raise_exception=True)
+        result = run(command, print_stdout=False, return_stdout=True, raise_exception=True)
         self.assertIsInstance(result, RunOk)
         self.assertEqual(result.returncode, 0)
         self.assertEqual(result.stdout.read(), 'ab\n')
@@ -26,7 +27,8 @@ class TestRunCommand(unittest.TestCase):
         code = 'import sys; print(sys.argv[1])'
         result = run(
             [sys.executable, '-c', code, path],
-            capture_output=True,
+            print_stdout=False,
+            return_stdout=True,
             raise_exception=True,
         )
         self.assertEqual(result.returncode, 0)
@@ -38,7 +40,8 @@ class TestRunCommand(unittest.TestCase):
         arguments = ['$HOME', '*', ';']
         result = run(
             [sys.executable, '-c', code, *arguments],
-            capture_output=True,
+            print_stdout=False,
+            return_stdout=True,
             raise_exception=True,
         )
         self.assertEqual(result.returncode, 0)
@@ -48,7 +51,8 @@ class TestRunCommand(unittest.TestCase):
         code = 'import sys; print("\\n".join(sys.argv[1:]))'
         result = run(
             [sys.executable, '-c', code, 123, 1.5, False, True, '$HOME'],
-            capture_output=True,
+            print_stdout=False,
+            return_stdout=True,
             raise_exception=True,
         )
         self.assertEqual(result.returncode, 0)
@@ -67,6 +71,100 @@ class TestRunCommand(unittest.TestCase):
         present.assert_called_once_with('sleep')
         self.assertIsInstance(result, RunFailProcessPresent)
         self.assertEqual(result.args, ['/usr/bin/sleep', '10'])
+
+    def test_print_and_return_are_mutually_exclusive(self):
+        with self.assertRaises(ValueError):
+            run([sys.executable, '-c', 'print("nope")'], print_stdout=True, return_stdout=True)
+        with self.assertRaises(ValueError):
+            run([sys.executable, '-c', 'print("nope")'], print_stderr=True, return_stderr=True)
+
+    def test_return_stderr(self):
+        result = run(
+            [sys.executable, '-c', 'import sys; sys.stderr.write("err-text\\n")'],
+            print_stderr=False,
+            return_stderr=True,
+            raise_exception=True,
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assertIsNone(result.stdout)
+        self.assertEqual(result.stderr.read(), 'err-text\n')
+
+    def test_stdin_text_is_returned_on_stdout(self):
+        result = run(
+            [sys.executable, '-c', 'import sys; print(sys.stdin.read(), end="")'],
+            print_stdout=False,
+            return_stdout=True,
+            stdin_text='piped-in\n',
+            raise_exception=True,
+        )
+        self.assertEqual(result.stdout.read(), 'piped-in\n')
+
+    def test_background_return_stdout_is_pipe(self):
+        process = run(
+            [sys.executable, '-c', 'print("hi")'],
+            print_stdout=False,
+            return_stdout=True,
+            background=True,
+            raise_exception=True,
+        )
+        self.assertIsInstance(process, subprocess.Popen)
+        self.assertEqual(process.stdout.read(), 'hi\n')
+        process.stdout.close()
+        process.wait()
+        self.assertEqual(process.returncode, 0)
+
+    def test_default_prints_stdout(self):
+        completed = _run_snippet(
+            'from os_script import run\n'
+            'import sys\n'
+            'run([sys.executable, "-c", "print(\'hello-stdout\')"])\n'
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertIn('hello-stdout', completed.stdout)
+        self.assertNotIn('hello-stdout', completed.stderr)
+
+    def test_return_stdout_is_not_printed(self):
+        completed = _run_snippet(
+            'from os_script import run\n'
+            'import sys\n'
+            'result = run([sys.executable, "-c", "print(\'hello-stdout\')"], '
+            'print_stdout=False, return_stdout=True)\n'
+            'if result.stdout.read() != "hello-stdout\\n":\n'
+            '    raise SystemExit("missing returned stdout")\n'
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertNotIn('hello-stdout', completed.stdout)
+        self.assertNotIn('hello-stdout', completed.stderr)
+
+    def test_discard_output_is_silent(self):
+        completed = _run_snippet(
+            'from os_script import run\n'
+            'import sys\n'
+            'result = run(\n'
+            '    [sys.executable, "-c", "import sys; print(\'out-text\'); print(\'err-text\', file=sys.stderr)"],\n'
+            '    print_stdout=False,\n'
+            '    print_stderr=False,\n'
+            ')\n'
+            'if result.stdout is not None or result.stderr is not None:\n'
+            '    raise SystemExit("streams were kept")\n'
+            'if result.returncode != 0:\n'
+            '    raise SystemExit(result.returncode)\n'
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertNotIn('out-text', completed.stdout)
+        self.assertNotIn('out-text', completed.stderr)
+        self.assertNotIn('err-text', completed.stdout)
+        self.assertNotIn('err-text', completed.stderr)
+
+
+def _run_snippet(code: str) -> subprocess.CompletedProcess:
+    repo_root = Path(__file__).resolve().parents[1]
+    return subprocess.run(
+        [sys.executable, '-c', code],
+        capture_output=True,
+        text=True,
+        cwd=repo_root,
+    )
 
 
 class TestWhich(unittest.TestCase):

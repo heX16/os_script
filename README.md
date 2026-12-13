@@ -2,7 +2,7 @@
 
 Library for operation system scripting in Python.
 
-- Run shell commands via `run()` or multi-line `run_commands()` (optionally capture output).
+- Run shell commands via `run()` or multi-line `run_commands()`. Stdout and stderr are printed by default. Pass `return_stdout` or `return_stderr` to keep a stream on the result instead.
 - File helpers: find/list, read/write content, copy/move/remove, timestamps.
 - Process helpers (via `psutil`).
 - Datetime formatting/parsing and small config/text utilities.
@@ -20,7 +20,7 @@ pip install os-script
 ```python
 from os_script import *
 
-result = run('python --version', capture_output=True)
+result = run('python --version', print_stdout=False, return_stdout=True)
 print(result.stdout.getvalue().strip())
 
 for path in find('.', '*.py', recursively=True):

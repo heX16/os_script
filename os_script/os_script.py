@@ -29,7 +29,7 @@ except ImportError:
 # Base ################################################################
 
 def os_script_version():
-    return '0.7.0'
+    return '0.6.0'
 
 
 # Global variable ################################################################
@@ -2068,16 +2068,25 @@ def _prepare_command(command: str | list | tuple) -> tuple[str | list[str], bool
 
 
 def run(command: str | list | tuple,
-                capture_output=False,
-                stdin_text: str | bytes = None,
-                stdin=None,
-                background=False,
-                ensure_unique=False,
-                raise_exception=False,
-                hidden_console=False) -> subprocess.Popen | RunOk | RunFail | RunFailProcessPresent:
+        print_stdout=True,
+        print_stderr=True,
+        return_stdout=False,
+        return_stderr=False,
+        stdin_text: str | bytes = None,
+        stdin=None,
+        background=False,
+        ensure_unique=False,
+        raise_exception=False,
+        hidden_console=False) -> subprocess.Popen | RunOk | RunFail | RunFailProcessPresent:
     """
-    Executes a command with various options such as running in the background, capturing output, ensuring uniqueness,
-    and handling custom stdin input.
+    Run a command.
+
+    By default, stdout and stderr are printed to the console and are not kept
+    on the returned object. Set `print_stdout` or `print_stderr` to False to
+    hide that stream. Set `return_stdout` or `return_stderr` to True to keep
+    that stream on the result instead of printing it. A stream that is neither
+    printed nor returned is discarded. Printing and returning the same stream
+    at the same time is rejected.
 
     A string is a shell command: the shell interprets `*`, `$HOME`, `|`, and `>`.
     A list or tuple is a program and its arguments, passed to the process directly.
@@ -2086,34 +2095,44 @@ def run(command: str | list | tuple,
 
     Args:
         command: A shell command string, or a list or tuple of the program and its arguments.
-        capture_output: Whether to capture the command's stdout and stderr. Defaults to False.
-            If set to True, stdout and stderr are captured and can be accessed via the process object or RunOk instance.
+        print_stdout: Print the command's stdout to the console. Defaults to True.
+            Cannot be combined with `return_stdout=True`.
+        print_stderr: Print the command's stderr to the console. Defaults to True.
+            Cannot be combined with `return_stderr=True`.
+        return_stdout: Keep stdout on the result instead of printing it. Defaults to False.
+            On a finished command the text is an `io.StringIO` at `RunOk.stdout`.
+            With `background=True`, stdout is a pipe on the returned `Popen`.
+        return_stderr: Keep stderr on the result instead of printing it. Defaults to False.
+            Same shape as `return_stdout`.
         stdin_text: Text or bytes to send to the stdin of the subprocess.
             This should not be used with 'stdin'.
         stdin: The stdin stream for the subprocess.
             This should not be used together with 'stdin_text'.
         background: Whether to run the command in the background. Defaults to False.
             If set to True, the function returns
-            immediately with a subprocess.Popen object, and you will not receive captured output or a return code.
+            immediately with a subprocess.Popen object, and you will not receive returned output or a return code.
         ensure_unique: Ensure the command runs only if it's not already running. Defaults to False.
         raise_exception: Whether to raise an exception if the command is already running and ensure_unique is True.
-        hidden_console: On Windows, run process detached from parent console with no window created. Defaults to False.
-            If True, process will not be killed when parent console closes, and no console window will appear.
-            Note: capture_output is ignored in this mode (output is discarded).
+        hidden_console: On Windows, run the process detached from the parent console with no window.
+            Defaults to False. stdout and stderr are discarded, and `print_stdout`, `print_stderr`,
+            `return_stdout`, and `return_stderr` are ignored.
 
     Returns:
         If the `background=True` function return a `subprocess.Popen` object.
-        If the `background=False` function return a RunOk instance with captured output,
-        a `RunFail` instance with an exception if there was an exception and `raise_exception=False`,
-        or a `RunFailProcessPresent` instance if the command is already running.
+        If the `background=False` function return a RunOk instance. Returned
+        streams are set only for the streams requested with `return_stdout` or
+        `return_stderr`. A `RunFail` instance is returned if there was an
+        exception and `raise_exception=False`, or a `RunFailProcessPresent`
+        instance if the command is already running.
 
     Raises:
-        ValueError: If incompatible options are combined (e.g., both 'stdin_text' and 'stdin' are provided).
+        ValueError: If `stdin_text` and `stdin` are both set, or if printing and
+            returning the same stream are both requested.
 
     Examples:
         ```
-        # Example 1: Capturing output of a command
-        output = run('cat test.txt', capture_output=True)
+        # Example 1: Keep stdout on the result instead of printing it
+        output = run('cat test.txt', print_stdout=False, return_stdout=True)
         if output.stdout:
             print(output.stdout.read())
 
@@ -2123,33 +2142,32 @@ def run(command: str | list | tuple,
             print("Process is already running.")
 
         # Example 3: Pipe example (string version)
-        output = run('cat test.txt', capture_output=True, raise_exception=True)
-        grep_output = run('grep test_line', capture_output=True, stdin_text=output.stdout.getvalue(),
-            raise_exception=True)
+        output = run('cat test.txt', print_stdout=False, return_stdout=True, raise_exception=True)
+        grep_output = run('grep test_line', print_stdout=False, return_stdout=True,
+            stdin_text=output.stdout.getvalue(), raise_exception=True)
         out_str = grep_output.stdout.read()
         print(out_str)
 
         # Example 4: Pipe example (stdin version)
-        output_process = run('cat test.txt', capture_output=True, background=True)
-        grep_process = run('grep test_line', stdin=output_process.stdout)
+        output_process = run('cat test.txt', print_stdout=False, return_stdout=True, background=True)
+        grep_process = run('grep test_line', stdin=output_process.stdout,
+            print_stdout=False, return_stdout=True)
         print(grep_process.stdout.read())
 
         # Example 5: Arguments are passed directly, without shell quoting
-        output = run(['printf', '%s', 123, False, '$HOME'], capture_output=True)
+        output = run(['printf', '%s', 123, False, '$HOME'], print_stdout=False, return_stdout=True)
         print(output.stdout.read())
         ```
 
     Note:
-        To redirect redirect the output of the first application to the second application.
-        Ensure the first application is executed with `background=True` and `capture_output=True`.
-        Then store returned value obtained after calling the first application to the `result`.
-        And pass `result.stdout` to the `stdin` parameter when calling the second application.
+        To redirect the output of the first application to the second application,
+        run the first one with `background=True`, `print_stdout=False`, and `return_stdout=True`.
+        Pass the returned `stdout` pipe to the `stdin` parameter of the second application.
     """
 
     # TODO: add argument `ensure_unique_check_param = True`
     # TODO: add argument `wait_time_if_found = -1`
     # TODO: add argument `timeout = -1`
-    # TODO: add argument `print_result = False` or `print_stdout=False`
 
     global returncode
 
@@ -2157,6 +2175,10 @@ def run(command: str | list | tuple,
         raise ValueError('Both `input` and `stdin` cannot be provided simultaneously.')
     if isinstance(stdin, io.StringIO):
         raise ValueError('Invalid `stdin`. Use `background=True`')
+    if print_stdout and return_stdout:
+        raise ValueError('`print_stdout` and `return_stdout` cannot both be True.')
+    if print_stderr and return_stderr:
+        raise ValueError('`print_stderr` and `return_stderr` cannot both be True.')
 
     prepared, use_shell = _prepare_command(command)
 
@@ -2174,7 +2196,19 @@ def run(command: str | list | tuple,
     elif stdin_text is not None:
         stdin_setting = subprocess.PIPE
 
-    stdout_setting = subprocess.PIPE if capture_output else None
+    # print: inherit the console. return: keep the pipe. neither: discard.
+    if return_stdout:
+        stdout_setting = subprocess.PIPE
+    elif print_stdout:
+        stdout_setting = None
+    else:
+        stdout_setting = subprocess.DEVNULL
+    if return_stderr:
+        stderr_setting = subprocess.PIPE
+    elif print_stderr:
+        stderr_setting = None
+    else:
+        stderr_setting = subprocess.DEVNULL
 
     # Windows-specific: detached process with no window
     creationflags = 0
@@ -2185,8 +2219,6 @@ def run(command: str | list | tuple,
         stdin_setting = subprocess.DEVNULL
         stdout_setting = subprocess.DEVNULL
         stderr_setting = subprocess.DEVNULL
-    else:
-        stderr_setting = subprocess.PIPE
 
     try:
         process = subprocess.Popen(
@@ -2212,12 +2244,15 @@ def run(command: str | list | tuple,
     if not background:
         stdout_io = None
         stderr_io = None
-        if capture_output:
+        if return_stdout or return_stderr:
             stdout_str, stderr_str = process.communicate()
             # return result as `io` object (for compatible)
             # we can't return original `process.stdout` - because it is already empty (used and closed)
-            stdout_io = io.StringIO(stdout_str)
-            stderr_io = io.StringIO(stderr_str)
+            # A stream that was not piped (printed, discarded, or hidden_console) comes back as None.
+            if stdout_str is not None:
+                stdout_io = io.StringIO(stdout_str)
+            if stderr_str is not None:
+                stderr_io = io.StringIO(stderr_str)
         else:
             process.wait()
         returncode = process.returncode
@@ -2227,29 +2262,52 @@ def run(command: str | list | tuple,
     return process
 
 
-def run_commands(command_string: str, background=False, capture_output=False, ensure_unique=False, hidden_console=False):
+def run_commands(command_string: str,
+                 background=False,
+                 print_stdout=True,
+                 print_stderr=True,
+                 return_stdout=False,
+                 return_stderr=False,
+                 ensure_unique=False,
+                 hidden_console=False):
     """
     Executes multiple shell commands provided in a single string, separated by newlines.
 
     This accepts a shell string only. It does not run a program argument list.
+    Each command is passed to `run` with the same stdout and stderr flags.
+    By default, stdout and stderr are printed to the console.
 
     Args:
         command_string: A string containing multiple commands separated by newlines.
         background: Whether to run the commands in the background. Defaults to False.
-        capture_output: Whether to capture the commands' stdout. Defaults to False.
+        print_stdout: Print each command's stdout to the console. Defaults to True.
+            Cannot be combined with `return_stdout=True`.
+        print_stderr: Print each command's stderr to the console. Defaults to True.
+            Cannot be combined with `return_stderr=True`.
+        return_stdout: Keep each command's stdout on the result instead of printing it. Defaults to False.
+        return_stderr: Keep each command's stderr on the result instead of printing it. Defaults to False.
         ensure_unique: Ensure each command runs only if it's not already running. Defaults to False.
         hidden_console: On Windows, run process detached from parent console with no window created. Defaults to False.
+            stdout and stderr are discarded, and the print/return flags are ignored.
 
     Returns:
         If command is one - result of the `run` calls.
         If command is multiline - list of results of the `run` calls.
     """
     # TODO: add `stop_on_error=False`
-    # TODO: add `print_stdout=False`
     commands = command_string.strip().split('\n')
     results = []
     for command in commands:
-        result = run(command, background=background, capture_output=capture_output, ensure_unique=ensure_unique, hidden_console=hidden_console)
+        result = run(
+            command,
+            background=background,
+            print_stdout=print_stdout,
+            print_stderr=print_stderr,
+            return_stdout=return_stdout,
+            return_stderr=return_stderr,
+            ensure_unique=ensure_unique,
+            hidden_console=hidden_console,
+        )
         results.append(result)
     if len(results) == 1:
         results = results[0]

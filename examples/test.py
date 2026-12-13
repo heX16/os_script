@@ -20,18 +20,18 @@ find_line = '$find me$' # <- test line
 
 # classic pipe `cat test.py | find line`
 
-result = run('cat test.py', capture_output=True, raise_exception=True, background=True)
-grep_process = run(f'find "{find_line}"', stdin=result.stdout, capture_output=True,
+result = run('cat test.py', print_stdout=False, return_stdout=True, raise_exception=True, background=True)
+grep_process = run(f'find "{find_line}"', stdin=result.stdout, print_stdout=False, return_stdout=True,
                            background=True, raise_exception=False)
 print('Result:', grep_process.stdout.read())
 
 # string "pipe" `cat test.py` > out_str > `find line`
 
-result = run('cat test.py', capture_output=True, raise_exception=True)
+result = run('cat test.py', print_stdout=False, return_stdout=True, raise_exception=True)
 out_str = result.stdout.read()
 print('out_str:')
 print('```\n'+out_str[0:100],'\n```')
-result = run(f'find "{find_line}"', capture_output=True, stdin_text=out_str, raise_exception=True)
+result = run(f'find "{find_line}"', print_stdout=False, return_stdout=True, stdin_text=out_str, raise_exception=True)
 out_str = result.stdout.read()
 print('Result:', out_str)
 
